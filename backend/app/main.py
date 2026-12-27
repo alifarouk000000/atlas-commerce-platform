@@ -1,0 +1,20 @@
+import os
+
+from fastapi import FastAPI
+
+app = FastAPI(title="Atlas Commerce API")
+
+
+@app.get("/health/live")
+def live():
+    return {"status": "alive"}
+
+
+@app.get("/health/ready")
+def ready():
+    return {"status": "ready"}
+
+
+@app.get("/version")
+def version():
+    return {"version": os.getenv("APP_VERSION", "dev")}
