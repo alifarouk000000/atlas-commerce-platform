@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: atlas-dev
+  namespace: argocd
+spec:
+  project: atlas
+  source:
+    repoURL: https://github.com/alifarouk000000/atlas-commerce-platform.git
+    targetRevision: develop
+    path: deploy/charts/atlas-backend
+    helm:
+      releaseName: atlas-backend
+      valueFiles:
+        - values-dev.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: atlas-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+    syncOptions:
+      - CreateNamespace=true
