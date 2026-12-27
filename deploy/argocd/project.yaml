@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: atlas
+  namespace: argocd
+spec:
+  description: Atlas Commerce Platform
+  sourceRepos:
+    - https://github.com/alifarouk000000/atlas-commerce-platform.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: atlas-dev
+    - server: https://kubernetes.default.svc
+      namespace: atlas-staging
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace

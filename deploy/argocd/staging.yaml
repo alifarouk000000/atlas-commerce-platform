@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: atlas-staging
+  namespace: argocd
+spec:
+  project: atlas
+  source:
+    repoURL: https://github.com/alifarouk000000/atlas-commerce-platform.git
+    targetRevision: main
+    path: deploy/charts/atlas-backend
+    helm:
+      releaseName: atlas-backend
+      valueFiles:
+        - values-staging.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: atlas-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+    syncOptions:
+      - CreateNamespace=true
