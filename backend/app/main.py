@@ -2,7 +2,10 @@ import os
 
 from fastapi import FastAPI
 
+from app.observability import setup_observability
+
 app = FastAPI(title="Atlas Commerce API")
+setup_observability(app)
 
 
 @app.get("/health/live")
