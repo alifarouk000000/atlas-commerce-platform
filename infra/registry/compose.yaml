@@ -1,0 +1,20 @@
+name: atlas-registry
+
+services:
+  registry:
+    image: registry:3
+    container_name: kind-registry
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - registry-data:/var/lib/registry
+    networks:
+      - kind
+
+volumes:
+  registry-data:
+
+networks:
+  kind:
+    external: true
