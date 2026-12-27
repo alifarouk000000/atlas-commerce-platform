@@ -1,0 +1,17 @@
+FIRING AtlasAppUnavailable - atlas-alert-test/crash has no available pods
+FIRING AtlasInsufficientReplicas - atlas-alert-test/crash has fewer pods than requested
+FIRING AtlasPodCrashLooping - atlas-alert-test/crash-77b8794c7f-bpvw2 is crash looping
+RESOLVED AtlasPodCrashLooping - atlas-alert-test/crash-77b8794c7f-bpvw2 is crash looping
+RESOLVED AtlasAppUnavailable - atlas-alert-test/crash has no available pods
+RESOLVED AtlasInsufficientReplicas - atlas-alert-test/crash has fewer pods than requested
+FIRING AtlasPodCrashLooping - atlas-alert-test/crash-77b8794c7f-bpvw2 is crash looping
+FIRING AtlasAppUnavailable - atlas-alert-test/crash has no available pods
+RESOLVED AtlasPodCrashLooping - atlas-alert-test/crash-77b8794c7f-bpvw2 is crash looping
+FIRING AtlasPodCrashLooping - atlas-alert-test/crash-77b8794c7f-bpvw2 is crash looping
+FIRING AtlasInsufficientReplicas - atlas-alert-test/crash has fewer pods than requested
+RESOLVED AtlasPodCrashLooping - atlas-alert-test/crash-77b8794c7f-bpvw2 is crash looping
+FIRING AtlasPodCrashLooping - atlas-alert-test/crash-77b8794c7f-8qp6n is crash looping
+RESOLVED AtlasPodCrashLooping - atlas-alert-test/crash-77b8794c7f-bpvw2 is crash looping
+FIRING KubeDeploymentReplicasMismatch - Deployment has not matched the expected number of replicas.
+FIRING KubePodNotReady - Pod has been in a non-ready state for more than 15 minutes.
+FIRING KubePodCrashLooping - Pod is crash looping.
