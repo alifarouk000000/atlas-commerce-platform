@@ -1,0 +1,63 @@
+# ArgoCD runs this after every sync. A failure marks the sync as failed.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-verify
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Release.Name }}-verify
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: verify
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          env:
+            - name: BASE_URL
+              value: http://{{ .Release.Name }}
+            - name: EXPECTED_VERSION
+              value: {{ .Values.image.tag | quote }}
+          command: [python, -c]
+          args:
+            - |
+              import json, os, sys, time, urllib.request
+
+              def get(path):
+                  with urllib.request.urlopen(os.environ["BASE_URL"] + path, timeout=5) as response:
+                      return json.load(response)
+
+              expected = os.environ["EXPECTED_VERSION"]
+              for attempt in range(12):
+                  try:
+                      get("/health/live")
+                      get("/health/ready")
+                      actual = get("/version")["version"]
+                      if actual == expected:
+                          print("VERIFIED", actual)
+                          sys.exit(0)
+                      problem = f"expected {expected}, serving {actual}"
+                  except Exception as error:
+                      problem = repr(error)
+                  print("waiting:", problem, flush=True)
+                  time.sleep(5)
+              sys.exit("FAILED: " + problem)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
