@@ -20,6 +20,32 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: atlas
+          POSTGRES_DB: atlas
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U atlas" --health-interval 5s
+          --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 20
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: atlas
+          RABBITMQ_DEFAULT_PASS: ci-${{ github.run_id }}
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,14 +61,20 @@ jobs:
         run: ruff check .
       - name: Check formatting
         run: ruff format --check .
-      - name: Run tests
-        run: pytest --junitxml=test-results.xml
+      - name: Run unit tests
+        run: pytest --ignore=tests/integration --junitxml=unit-results.xml
+      - name: Run integration tests
+        env:
+          DATABASE_URL: postgresql://atlas:ci-${{ github.run_id }}@localhost:5432/atlas
+          REDIS_URL: redis://localhost:6379/0
+          RABBITMQ_URL: amqp://atlas:ci-${{ github.run_id }}@localhost:5672/
+        run: pytest tests/integration --junitxml=integration-results.xml
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
-          path: backend/test-results.xml
+          path: backend/*-results.xml
 
   security-scan:
     runs-on: ubuntu-latest
