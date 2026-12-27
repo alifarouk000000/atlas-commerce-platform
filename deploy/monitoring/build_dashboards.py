@@ -17,6 +17,9 @@ BADGE = (
     "/actions/workflows/ci.yml/badge.svg?branch="
 )
 
+# Stat panels where anything above zero is a problem
+PROBLEM_COUNTS = {"Missing replicas", "Firing alerts"}
+
 # Each panel: title, query, legend, unit, type
 DASHBOARDS = {
     "Kubernetes Cluster Overview": [
@@ -69,10 +72,19 @@ def build_panel(index, title, query, legend, unit, kind):
         return panel
     source = {"type": "prometheus", "uid": "prometheus"}
     panel["datasource"] = source
-    panel["fieldConfig"] = {"defaults": {"unit": unit, "min": 0}, "overrides": []}
-    panel["targets"] = [
-        {"refId": "A", "datasource": source, "expr": query, "legendFormat": legend}
-    ]
+    defaults = {"unit": unit, "min": 0}
+    if unit == "percentunit":
+        defaults["max"] = 1
+    if kind == "stat":
+        steps = [{"color": "blue", "value": None}]
+        if title in PROBLEM_COUNTS:
+            steps = [{"color": "green", "value": None}, {"color": "red", "value": 1}]
+        defaults["thresholds"] = {"mode": "absolute", "steps": steps}
+    panel["fieldConfig"] = {"defaults": defaults, "overrides": []}
+    target = {"refId": "A", "datasource": source, "expr": query, "legendFormat": legend}
+    if kind == "stat":
+        target.update(instant=True, range=False)
+    panel["targets"] = [target]
     return panel
 
 
