@@ -1,0 +1,64 @@
+"""Build, push and record a release, then point the dev environment at it."""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+REPOSITORY = "localhost:5001/atlas-backend"
+VALUES = Path("deploy/charts/atlas-backend/values-dev.yaml")
+
+
+def run(*command):
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"{' '.join(command[:3])} failed:\n{(result.stderr or result.stdout)[-1500:]}")
+    return result.stdout.strip()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("version")
+    version = parser.parse_args().version
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        sys.exit("Use a semantic version such as 0.3.0")
+    if run("git", "status", "--porcelain"):
+        sys.exit("Commit your changes first, so the image matches a commit")
+
+    image = f"{REPOSITORY}:{version}"
+    exists = subprocess.run(
+        ["docker", "manifest", "inspect", "--insecure", image], capture_output=True
+    )
+    if exists.returncode == 0:
+        sys.exit(f"{image} already exists. Released versions never change")
+
+    commit = run("git", "rev-parse", "HEAD")
+    print(f"Building {image} from {commit[:7]}", flush=True)
+    run(
+        "docker", "build", "-t", image, "-t", f"{REPOSITORY}:{commit[:12]}",
+        "--build-arg", f"APP_VERSION={version}", "--build-arg", f"GIT_SHA={commit}", "backend",
+    )
+    output = run("docker", "push", image)
+    run("docker", "push", f"{REPOSITORY}:{commit[:12]}")
+    digest = re.search(r"digest: (sha256:[0-9a-f]{64})", output).group(1)
+    run("docker", "pull", f"{REPOSITORY}@{digest}")
+    print(f"Pushed and verified {digest}")
+
+    text = VALUES.read_text()
+    VALUES.write_text(re.sub(r"tag: .*", f"tag: {version}", text), newline="\n")
+    record = {
+        "time": datetime.now(UTC).isoformat(timespec="seconds"),
+        "version": version,
+        "commit": commit,
+        "digest": digest,
+    }
+    with Path("evidence/releases.jsonl").open("a", newline="\n") as file:
+        file.write(json.dumps(record) + "\n")
+    print(f"RELEASED {version}. Commit and push to deploy it to dev")
+
+
+if __name__ == "__main__":
+    main()
