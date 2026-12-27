@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fluent-bit
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: atlas-fluent-bit
+rules:
+  - apiGroups: [""]
+    resources: [namespaces, pods, events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: atlas-fluent-bit
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: atlas-fluent-bit
+subjects:
+  - kind: ServiceAccount
+    name: fluent-bit
+    namespace: monitoring
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit
+  namespace: monitoring
+data:
+  fluent-bit.yaml: |
+    service:
+      flush: 5
+      log_level: warn
+      parsers_file: /fluent-bit/etc/parsers.conf
+    pipeline:
+      inputs:
+        - name: tail
+          tag: kube.*
+          path: /var/log/containers/*.log
+          exclude_path: /var/log/containers/fluent-bit*,/var/log/containers/loki*
+          multiline.parser: cri
+          db: /state/tail.db
+          mem_buf_limit: 5MB
+          skip_long_lines: on
+        - name: kubernetes_events
+          tag: events
+          interval_sec: 10
+      filters:
+        - name: kubernetes
+          match: kube.*
+          merge_log: on
+          keep_log: off
+          labels: off
+          annotations: off
+      outputs:
+        - name: loki
+          match: kube.*
+          host: loki.monitoring.svc
+          port: 3100
+          labels: job=containers, namespace=$kubernetes['namespace_name'], pod=$kubernetes['pod_name'], container=$kubernetes['container_name']
+          remove_keys: kubernetes, stream, _p
+          drop_single_key: raw
+        - name: loki
+          match: events
+          host: loki.monitoring.svc
+          port: 3100
+          labels: job=events, namespace=$metadata['namespace']
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels: {app: fluent-bit}
+  template:
+    metadata:
+      labels: {app: fluent-bit}
+    spec:
+      serviceAccountName: fluent-bit
+      containers:
+        - name: fluent-bit
+          image: fluent/fluent-bit:5.2.2
+          args: ["-c", "/config/fluent-bit.yaml"]
+          command: ["/fluent-bit/bin/fluent-bit"]
+          securityContext:
+            # Container log files on the node are readable by root only
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL], add: [DAC_READ_SEARCH]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: varlog, mountPath: /var/log, readOnly: true}
+            - {name: state, mountPath: /state}
+      volumes:
+        - name: config
+          configMap: {name: fluent-bit}
+        - name: varlog
+          hostPath: {path: /var/log}
+        - name: state
+          emptyDir: {}
