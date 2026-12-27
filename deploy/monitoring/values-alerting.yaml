@@ -1,0 +1,17 @@
+alertmanager:
+  config:
+    route:
+      group_by: [namespace, alertname]
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 4h
+      receiver: local-webhook
+      routes:
+        - receiver: "null"
+          matchers:
+            - alertname =~ "Watchdog|InfoInhibitor"
+    receivers:
+      - name: "null"
+      - name: local-webhook
+        webhook_configs:
+          - url: http://alert-receiver.monitoring.svc:8080/
