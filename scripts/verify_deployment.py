@@ -39,7 +39,7 @@ def check_replicas(args):
     status = data["status"]
     ready = status.get("readyReplicas", 0)
     updated = status.get("updatedReplicas", 0)
-    if not ready == updated == wanted:
+    if not ready == updated == status.get("replicas", 0) == wanted:
         raise RuntimeError(f"wanted={wanted} ready={ready} updated={updated}")
     return f"{ready}/{wanted} ready"
 
