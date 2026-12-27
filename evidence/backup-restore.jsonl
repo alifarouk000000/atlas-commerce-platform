@@ -1,0 +1,1 @@
+{"time": "2026-12-27T16:18:32+00:00", "backup": "BACKUP /backups/atlas-20261227T161821Z.dump 5436 bytes", "restore": "RESTORED /backups/atlas-20261227T161821Z.dump", "restore_seconds": 5.1, "checksum_before": "1000:49428a2bf626317839ea60d5a100422c", "checksum_after": "1000:49428a2bf626317839ea60d5a100422c", "result": "PASS"}
