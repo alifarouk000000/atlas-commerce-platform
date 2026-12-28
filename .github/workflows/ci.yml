@@ -147,6 +147,9 @@ jobs:
           exit-code: "1"
           format: json
           output: trivy-frontend-image.json
+      - name: Show what blocked the images
+        if: failure()
+        run: for report in trivy-*image.json; do trivy convert --format table "$report"; done
       - name: Upload image report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

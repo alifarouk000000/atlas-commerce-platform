@@ -1,4 +1,4 @@
-"""Build, push and record a release, then point the dev environment at it."""
+"""Build, scan, push and record a release, then point the dev environment at it."""
 
 import argparse
 import json
@@ -8,12 +8,31 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+SCANNER = "aquasec/trivy:0.77.0"
+
 
 def run(*command):
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f"{' '.join(command[:3])} failed:\n{(result.stderr or result.stdout)[-1500:]}")
     return result.stdout.strip()
+
+
+def scan(image):
+    """Stop the release if the image breaks the vulnerability policy."""
+    print("Scanning the image", flush=True)
+    result = subprocess.run(
+        [
+            "docker", "run", "--rm", "-v", "/var/run/docker.sock:/var/run/docker.sock",
+            "-v", "trivy-cache:/root/.cache/trivy", SCANNER, "image", "--quiet",
+            "--scanners", "vuln", "--severity", "HIGH,CRITICAL", "--ignore-unfixed",
+            "--exit-code", "1", image,
+        ],
+        capture_output=True, text=True, encoding="utf-8",
+    )
+    if result.returncode != 0:
+        report = (result.stdout or result.stderr).encode("ascii", "replace").decode()
+        sys.exit(f"{report}\nNot released: the image did not pass the scan")
 
 
 def main():
@@ -42,6 +61,7 @@ def main():
         "docker", "build", "-t", image, "-t", f"{repository}:{commit[:12]}",
         "--build-arg", f"APP_VERSION={version}", "--build-arg", f"GIT_SHA={commit}", args.app,
     )
+    scan(image)
     output = run("docker", "push", image)
     run("docker", "push", f"{repository}:{commit[:12]}")
     digest = re.search(r"digest: (sha256:[0-9a-f]{64})", output).group(1)
