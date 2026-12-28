@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: verify
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
           env:
             - name: BASE_URL
               value: http://{{ .Release.Name }}
