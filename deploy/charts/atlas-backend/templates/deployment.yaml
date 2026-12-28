@@ -35,6 +35,11 @@ spec:
           ports:
             - name: http
               containerPort: 8000
+          envFrom:
+            # Created by scripts/setup_data_services.py. Without it, orders are off
+            - secretRef:
+                name: {{ .Release.Name }}
+                optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -55,7 +60,8 @@ spec:
             httpGet:
               path: /health/ready
               port: http
-            periodSeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
           lifecycle:
             preStop:
               sleep:

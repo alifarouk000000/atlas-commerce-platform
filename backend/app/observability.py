@@ -9,9 +9,7 @@ from fastapi import FastAPI, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 REQUESTS = Counter("http_requests_total", "HTTP requests", ["method", "path", "status"])
-LATENCY = Histogram(
-    "http_request_duration_seconds", "HTTP request latency", ["method", "path"]
-)
+LATENCY = Histogram("http_request_duration_seconds", "HTTP request latency", ["method", "path"])
 QUIET_PATHS = {"/health/live", "/health/ready", "/metrics"}
 
 logger = logging.getLogger("atlas")
