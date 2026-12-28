@@ -2,3 +2,4 @@
 {"time": "2026-12-28T12:45:49+00:00", "app": "frontend", "version": "0.1.0", "commit": "f6d71baffbbf0283f3554bc5c7b116880a3252b9", "digest": "sha256:b58b584254d7b95b0e53fd11f1fad56e60c10ec8b01344e66a47c2157b5cf7d6"}
 {"time": "2026-12-28T12:50:27+00:00", "app": "frontend", "version": "0.1.1", "commit": "bf6bcf1d0a1be1473c56aeceea787ca7f7c394f5", "digest": "sha256:bab5f80e699e77a2df6b78a13735cbcfe46c8dc0d6dbaee4e3116015fb9264ae"}
 {"time": "2026-12-28T13:07:33+00:00", "app": "frontend", "version": "0.1.2", "commit": "9fa48bdfc7656185d288cbf776ebccb3f2d6293c", "digest": "sha256:c61ed0f85ee51d5e696f845117e15f78da8122519ec3c821209009587c80dcc5"}
+{"time": "2026-12-28T13:26:11+00:00", "app": "backend", "version": "0.4.0", "commit": "a9e38ca4a85a3cddfe9ff1f5f7fc95e602ba7c61", "digest": "sha256:0511daa630118d981ea6f9ecb91c29dda833efb6afe1cf51e831fbd5d4bfb3e9"}
