@@ -14,7 +14,7 @@ spec:
             matchExpressions:
               - key: kubernetes.io/metadata.name
                 operator: In
-                values: [atlas-dev, atlas-staging]
+                values: [atlas-dev, atlas-staging, atlas-production]
       ports:
         - port: 6379
         - port: 5672

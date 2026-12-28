@@ -1,0 +1,1 @@
+{"time": "2026-12-28T14:06:09+00:00", "approved_by": "alifa", "revision": "699afc0dc634565c21d1c18389ef3abb3f61b869", "images": {"backend": {"version": "0.4.0", "digest": "sha256:0511daa630118d981ea6f9ecb91c29dda833efb6afe1cf51e831fbd5d4bfb3e9"}, "frontend": {"version": "0.1.2", "digest": "sha256:c61ed0f85ee51d5e696f845117e15f78da8122519ec3c821209009587c80dcc5"}}}

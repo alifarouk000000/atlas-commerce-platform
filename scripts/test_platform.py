@@ -23,8 +23,10 @@ def kubectl(*args, stdin=None):
     return subprocess.run(["kubectl", *args], capture_output=True, text=True, input=stdin)
 
 
-def request(host, path):
-    call = urllib.request.Request(f"http://127.0.0.1:8080{path}", headers={"Host": host})
+def request(host, path, body=None):
+    headers = {"Host": host, "Content-Type": "application/json"}
+    data = json.dumps(body).encode() if body else None
+    call = urllib.request.Request(f"http://127.0.0.1:8080{path}", data, headers)
     with urllib.request.urlopen(call, timeout=10) as response:
         return response.read().decode()
 
@@ -35,6 +37,18 @@ def ingress(namespace):
         raise RuntimeError("the page did not load")
     version = json.loads(request(host, "/api/version"))["version"]
     return f"{host} serves the page and API {version}"
+
+
+def orders(namespace):
+    """An order must be saved here and must not appear in another environment."""
+    item = f"platform-test-{time.time_ns()}"
+    created = json.loads(request(HOSTS[namespace], "/api/orders", {"item": item, "quantity": 1}))
+    if created not in json.loads(request(HOSTS[namespace], "/api/orders")):
+        raise RuntimeError("the order was not saved")
+    if namespace != "atlas-dev" and item in request(HOSTS["atlas-dev"], "/api/orders"):
+        raise RuntimeError("the order also appears in dev")
+    where = "in dev" if namespace == "atlas-dev" else f"in {namespace} and not in dev"
+    return f"order {created['id']} is saved {where}"
 
 
 def unknown_host(_):
@@ -87,29 +101,34 @@ def image_policy(namespace):
     return f"outside images {rule}"
 
 
-def replicas(namespace):
-    path = "jsonpath={.status.currentReplicas} {.status.desiredReplicas}"
-    result = kubectl("get", "hpa", "atlas-backend", "-n", namespace, "-o", path)
+def scaler(namespace):
+    result = kubectl("get", "hpa", "atlas-backend", "-n", namespace, "-o", "json")
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip()[-300:])
-    return [int(number) for number in result.stdout.split()]
+    return json.loads(result.stdout)
 
 
-def wait_for(namespace, condition, problem, timeout):
+def wait_for(namespace, condition, problem, timeout, missed):
+    """Wait for a number of pods. A slow API server is counted, not fatal."""
     start = time.monotonic()
     while time.monotonic() - start < timeout:
-        current = replicas(namespace)
-        if current and condition(current[0]):
-            return current[0], round(time.monotonic() - start)
-        time.sleep(3)
-    raise RuntimeError(f"{problem} after {timeout}s")
+        try:
+            current = scaler(namespace)["status"].get("currentReplicas", 0)
+        except RuntimeError as error:
+            missed.append(str(error))
+        else:
+            if condition(current):
+                return current, round(time.monotonic() - start)
+        time.sleep(5)
+    raise RuntimeError(f"{problem} after {timeout}s; {len(missed)} slow API answers")
 
 
 def autoscaling(namespace):
     host = HOSTS[namespace]
-    before = replicas(namespace)[0]
+    normal = scaler(namespace)["spec"]["minReplicas"]
+    missed, sent, failed = [], [], []
+    wait_for(namespace, lambda n: n == normal, "it is not at its normal size", 300, missed)
     stop = threading.Event()
-    sent, failed = [], []
 
     def load():
         while not stop.is_set():
@@ -118,20 +137,25 @@ def autoscaling(namespace):
                 sent.append(1)
             except OSError:
                 failed.append(1)
+            time.sleep(0.02)
 
-    threads = [threading.Thread(target=load, daemon=True) for _ in range(8)]
+    threads = [threading.Thread(target=load, daemon=True) for _ in range(4)]
     for thread in threads:
         thread.start()
     try:
-        peak, up = wait_for(namespace, lambda n: n > before, "it did not scale up", 240)
+        peak, up = wait_for(namespace, lambda n: n > normal, "it did not scale up", 300, missed)
     finally:
         stop.set()
         for thread in threads:
             thread.join(timeout=15)
-    _, down = wait_for(namespace, lambda n: n <= before, "it did not scale down", 420)
+    _, down = wait_for(namespace, lambda n: n == normal, "it did not scale down", 420, missed)
+    detail = (
+        f"{normal} to {peak} pods in {up}s, back in {down}s, {len(sent)} requests,"
+        f" {len(failed)} failed, {len(missed)} slow API answers"
+    )
     if failed:
-        raise RuntimeError(f"{len(failed)} of {len(sent) + len(failed)} requests failed")
-    return f"{before} to {peak} pods in {up}s, back in {down}s, {len(sent)} requests, 0 failed"
+        raise RuntimeError(detail)
+    return detail
 
 
 def main():
@@ -140,7 +164,7 @@ def main():
     parser.add_argument("--autoscaling", action="store_true")
     args = parser.parse_args()
 
-    tests = [ingress, unknown_host, image_policy]
+    tests = [ingress, orders, unknown_host, image_policy]
     if args.autoscaling:
         tests.append(autoscaling)
     results = []

@@ -50,7 +50,7 @@ spec:
             matchExpressions:
               - key: kubernetes.io/metadata.name
                 operator: In
-                values: [atlas-dev, atlas-staging]
+                values: [atlas-dev, atlas-staging, atlas-production]
       ports:
         - port: 5432
 ---
@@ -140,12 +140,16 @@ spec:
               args:
                 - |
                   set -eu
-                  file=/backups/atlas-$(date -u +%Y%m%dT%H%M%SZ).dump
-                  pg_dump -Fc -f "$file.tmp"
-                  pg_restore --list "$file.tmp" > /dev/null
-                  mv "$file.tmp" "$file"
-                  find /backups -name 'atlas-*.dump' -mtime +7 -delete
-                  echo "BACKUP $file $(wc -c < "$file") bytes"
+                  # atlas is the dev database; the others are named after their environment
+                  databases=$(psql -XAtc "SELECT datname FROM pg_database WHERE datname LIKE 'atlas%'")
+                  for database in $databases; do
+                    file=/backups/$database-$(date -u +%Y%m%dT%H%M%SZ).dump
+                    pg_dump -Fc -f "$file.tmp" "$database"
+                    pg_restore --list "$file.tmp" > /dev/null
+                    mv "$file.tmp" "$file"
+                    echo "BACKUP $file $(wc -c < "$file") bytes"
+                  done
+                  find /backups -name 'atlas*.dump' -mtime +7 -delete
               env:
                 - {name: PGHOST, value: postgres}
                 - {name: PGUSER, value: atlas}
