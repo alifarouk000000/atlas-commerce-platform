@@ -69,6 +69,18 @@ jobs:
           REDIS_URL: redis://localhost:6379/0
           RABBITMQ_URL: amqp://atlas:ci-${{ github.run_id }}@localhost:5672/
         run: pytest tests/integration --junitxml=integration-results.xml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, lint, test and build the frontend
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run lint
+          npm run test -- --reporter=default --reporter=junit --outputFile=../backend/frontend-results.xml
+          npm run build
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -122,9 +134,22 @@ jobs:
           exit-code: "1"
           format: json
           output: trivy-image.json
+      - name: Build frontend image
+        run: docker build --build-arg GIT_SHA="$GITHUB_SHA" -t "atlas-frontend:$GITHUB_SHA" frontend
+      - name: Scan frontend image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: atlas-frontend:${{ github.sha }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: json
+          output: trivy-frontend-image.json
       - name: Upload image report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-image-report
-          path: trivy-image.json
+          path: trivy-*image.json

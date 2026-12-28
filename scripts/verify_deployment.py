@@ -7,8 +7,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-APP = "atlas-backend"
-LOG_ERRORS = ("Traceback", "ERROR", "CRITICAL")
+LOG_ERRORS = ("Traceback", "ERROR", "CRITICAL", "[error]", "[emerg]")
 
 
 def kubectl(*args):
@@ -18,14 +17,14 @@ def kubectl(*args):
     return result.stdout
 
 
-def call_api(namespace, path):
-    base = f"/api/v1/namespaces/{namespace}/services/{APP}:http/proxy"
-    return json.loads(kubectl("get", "--raw", base + path))
+def fetch(args, path):
+    base = f"/api/v1/namespaces/{args.namespace}/services/{args.app}:http/proxy"
+    return kubectl("get", "--raw", base + path)
 
 
 def check_rollout(args):
     kubectl(
-        "rollout", "status", f"deployment/{APP}",
+        "rollout", "status", f"deployment/{args.app}",
         "-n", args.namespace, f"--timeout={args.timeout}s",
     )
     return "rollout complete"
@@ -33,7 +32,7 @@ def check_rollout(args):
 
 def check_replicas(args):
     data = json.loads(
-        kubectl("get", "deployment", APP, "-n", args.namespace, "-o", "json")
+        kubectl("get", "deployment", args.app, "-n", args.namespace, "-o", "json")
     )
     wanted = data["spec"]["replicas"]
     status = data["status"]
@@ -45,7 +44,7 @@ def check_replicas(args):
 
 
 def check_endpoints(args):
-    label = f"kubernetes.io/service-name={APP}"
+    label = f"kubernetes.io/service-name={args.app}"
     data = json.loads(
         kubectl("get", "endpointslices", "-n", args.namespace, "-l", label, "-o", "json")
     )
@@ -61,13 +60,25 @@ def check_endpoints(args):
 
 
 def check_health(args):
-    call_api(args.namespace, "/health/live")
-    call_api(args.namespace, "/health/ready")
+    if args.app == "atlas-frontend":
+        if "id=\"root\"" not in fetch(args, "/"):
+            raise RuntimeError("the page did not load")
+        json.loads(fetch(args, "/api/health/ready"))
+        return "page loads and reaches the API"
+    fetch(args, "/health/live")
+    fetch(args, "/health/ready")
     return "live and ready"
 
 
 def check_version(args):
-    actual = call_api(args.namespace, "/version")["version"]
+    if args.app == "atlas-frontend":
+        image = kubectl(
+            "get", "deployment", args.app, "-n", args.namespace,
+            "-o", "jsonpath={.spec.template.spec.containers[0].image}",
+        )
+        actual = image.rsplit(":", 1)[-1]
+    else:
+        actual = json.loads(fetch(args, "/version"))["version"]
     if actual != args.version:
         raise RuntimeError(f"expected {args.version}, serving {actual}")
     return actual
@@ -76,7 +87,7 @@ def check_version(args):
 def check_logs(args):
     logs = kubectl(
         "logs", "-n", args.namespace,
-        "-l", f"app.kubernetes.io/name={APP}", "--tail=200",
+        "-l", f"app.kubernetes.io/name={args.app}", "--tail=200",
     )
     bad = [line for line in logs.splitlines() if any(e in line for e in LOG_ERRORS)]
     if bad:
@@ -98,6 +109,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("namespace")
     parser.add_argument("version")
+    parser.add_argument("--app", default="atlas-backend")
     parser.add_argument("--timeout", type=int, default=150)
     args = parser.parse_args()
 
@@ -115,6 +127,7 @@ def main():
     record = {
         "time": datetime.now(UTC).isoformat(timespec="seconds"),
         "namespace": args.namespace,
+        "app": args.app,
         "version": args.version,
         "result": "PASS" if passed else "FAIL",
         "checks": results,

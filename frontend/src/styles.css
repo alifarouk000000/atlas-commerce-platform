@@ -1,0 +1,93 @@
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#17211c, #e8efe9);
+  --muted: light-dark(#5a6860, #9aaaa0);
+  --paper: light-dark(#f4f7f3, #111814);
+  --line: light-dark(#d3dcd4, #2b3730);
+  --up: light-dark(#17703f, #6fd39a);
+  --down: light-dark(#b3261e, #ff9a8f);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 12vh, 7rem) 1.25rem 3rem;
+}
+
+.brand {
+  margin: 0;
+  color: var(--muted);
+}
+
+h1 {
+  margin: 0.25rem 0 2.5rem;
+  font-size: clamp(2rem, 7vw, 3.25rem);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+dl {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 2rem;
+  color: var(--muted);
+}
+
+button {
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.4rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+button:focus-visible {
+  outline: 3px solid var(--up);
+  outline-offset: 2px;
+}

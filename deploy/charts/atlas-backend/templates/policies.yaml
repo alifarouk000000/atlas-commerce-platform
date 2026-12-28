@@ -24,6 +24,9 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: {{ .Release.Name }}-verify
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: atlas-frontend
       ports:
         - port: http
   egress:
