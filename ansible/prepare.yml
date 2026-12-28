@@ -1,0 +1,105 @@
+# Prepares an Ubuntu or WSL machine for this project:
+#   sudo apt install ansible-core
+#   ansible-playbook ansible/prepare.yml --ask-become-pass
+- name: Prepare a machine for Atlas Commerce
+  hosts: localhost
+  connection: local
+  vars:
+    bin: /usr/local/bin
+    downloads: /var/cache/atlas-tools
+    arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] }}"
+    kind: v0.33.0
+    kubectl: v1.37.4
+    helm: v4.3.3
+    terraform: 1.17.3
+    venv: "{{ playbook_dir }}/../.venv"
+  tasks:
+    - name: Install Docker, Git and Python
+      become: true
+      ansible.builtin.apt:
+        name: [docker.io, docker-compose-v2, git, python3-venv, tar, unzip]
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Start Docker
+      become: true
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+      when: ansible_facts.service_mgr == 'systemd'
+
+    - name: Create the download folder
+      become: true
+      ansible.builtin.file:
+        path: "{{ downloads }}"
+        state: directory
+        mode: "0755"
+
+    - name: Install kind and kubectl
+      become: true
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        checksum: "sha256:{{ item.checksum }}"
+        dest: "{{ bin }}/{{ item.name }}"
+        mode: "0755"
+      loop:
+        - name: kind
+          url: "https://github.com/kubernetes-sigs/kind/releases/download/{{ kind }}/kind-linux-{{ arch }}"
+          checksum: "https://github.com/kubernetes-sigs/kind/releases/download/{{ kind }}/kind-linux-{{ arch }}.sha256sum"
+        - name: kubectl
+          url: "https://dl.k8s.io/release/{{ kubectl }}/bin/linux/{{ arch }}/kubectl"
+          checksum: "https://dl.k8s.io/release/{{ kubectl }}/bin/linux/{{ arch }}/kubectl.sha256"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Download Helm and Terraform
+      become: true
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        checksum: "sha256:{{ item.checksum }}"
+        dest: "{{ downloads }}/"
+        mode: "0644"
+      loop:
+        - name: helm
+          url: "https://get.helm.sh/helm-{{ helm }}-linux-{{ arch }}.tar.gz"
+          checksum: "https://get.helm.sh/helm-{{ helm }}-linux-{{ arch }}.tar.gz.sha256sum"
+        - name: terraform
+          url: "https://releases.hashicorp.com/terraform/{{ terraform }}/terraform_{{ terraform }}_linux_{{ arch }}.zip"
+          checksum: "https://releases.hashicorp.com/terraform/{{ terraform }}/terraform_{{ terraform }}_SHA256SUMS"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Install Helm
+      become: true
+      ansible.builtin.unarchive:
+        src: "{{ downloads }}/helm-{{ helm }}-linux-{{ arch }}.tar.gz"
+        dest: "{{ bin }}"
+        remote_src: true
+        include: ["linux-{{ arch }}/helm"]
+        extra_opts: ["--strip-components=1"]
+
+    - name: Install Terraform
+      become: true
+      ansible.builtin.unarchive:
+        src: "{{ downloads }}/terraform_{{ terraform }}_linux_{{ arch }}.zip"
+        dest: "{{ bin }}"
+        remote_src: true
+        include: [terraform]
+
+    - name: Install the Python packages
+      ansible.builtin.pip:
+        requirements: "{{ playbook_dir }}/../backend/requirements-dev.txt"
+        virtualenv: "{{ venv }}"
+        virtualenv_command: python3 -m venv
+
+    - name: Check that each tool runs
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - docker --version
+        - docker compose version
+        - kind version
+        - kubectl version --client
+        - helm version --short
+        - terraform version
+      changed_when: false

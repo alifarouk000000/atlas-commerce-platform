@@ -12,6 +12,8 @@ spec:
       namespace: atlas-dev
     - server: https://kubernetes.default.svc
       namespace: atlas-staging
+    - server: https://kubernetes.default.svc
+      namespace: atlas-production
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace

@@ -20,6 +20,32 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: atlas
+          POSTGRES_DB: atlas
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U atlas" --health-interval 5s
+          --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 20
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: atlas
+          RABBITMQ_DEFAULT_PASS: ci-${{ github.run_id }}
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,14 +61,32 @@ jobs:
         run: ruff check .
       - name: Check formatting
         run: ruff format --check .
-      - name: Run tests
-        run: pytest --junitxml=test-results.xml
+      - name: Run unit tests
+        run: pytest --ignore=tests/integration --junitxml=unit-results.xml
+      - name: Run integration tests
+        env:
+          DATABASE_URL: postgresql://atlas:ci-${{ github.run_id }}@localhost:5432/atlas
+          REDIS_URL: redis://localhost:6379/0
+          RABBITMQ_URL: amqp://atlas:ci-${{ github.run_id }}@localhost:5672/
+        run: pytest tests/integration --junitxml=integration-results.xml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, lint, test and build the frontend
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run lint
+          npm run test -- --reporter=default --reporter=junit --outputFile=../backend/frontend-results.xml
+          npm run build
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
-          path: backend/test-results.xml
+          path: backend/*-results.xml
 
   security-scan:
     runs-on: ubuntu-latest
@@ -68,6 +112,26 @@ jobs:
         with:
           name: trivy-fs-report
           path: trivy-fs.json
+      - name: Check the Helm charts
+        run: |
+          for chart in atlas-backend atlas-frontend; do
+            for env in dev staging production; do
+              values="deploy/charts/$chart/values-$env.yaml"
+              helm lint --strict "deploy/charts/$chart" -f "$values"
+              helm template "$chart" "deploy/charts/$chart" -f "$values" > /dev/null
+            done
+          done
+      - name: Prepare a clean Ubuntu machine with Ansible, twice
+        run: |
+          docker run --rm -v "$PWD:/source:ro" ubuntu:24.04 bash -euc '
+            apt-get update -qq
+            apt-get install -y -qq ansible-core ca-certificates sudo > /dev/null
+            cp -r /source /atlas
+            cd /atlas
+            ansible-playbook ansible/prepare.yml
+            ansible-playbook ansible/prepare.yml | tee /tmp/second-run
+            grep -q "changed=0 .*failed=0" /tmp/second-run
+          '
 
   image-build-and-scan:
     runs-on: ubuntu-latest
@@ -90,9 +154,25 @@ jobs:
           exit-code: "1"
           format: json
           output: trivy-image.json
+      - name: Build frontend image
+        run: docker build --build-arg GIT_SHA="$GITHUB_SHA" -t "atlas-frontend:$GITHUB_SHA" frontend
+      - name: Scan frontend image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: atlas-frontend:${{ github.sha }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: json
+          output: trivy-frontend-image.json
+      - name: Show what blocked the images
+        if: failure()
+        run: for report in trivy-*image.json; do trivy convert --format table "$report"; done
       - name: Upload image report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-image-report
-          path: trivy-image.json
+          path: trivy-*image.json

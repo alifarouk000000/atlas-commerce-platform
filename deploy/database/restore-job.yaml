@@ -1,0 +1,65 @@
+# Restores the newest backup over the live database. Run only on purpose.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-restore
+  namespace: atlas-data
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: postgres-backup
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: restore
+        image: postgres:16-alpine
+        command:
+        - sh
+        - -c
+        args:
+        - |
+          set -eu
+          file=$(ls -1 /backups/atlas-*.dump | tail -1)
+          pg_restore --clean --if-exists --exit-on-error --single-transaction -d "$PGDATABASE" "$file"
+          echo "RESTORED $file"
+        env:
+        - name: PGHOST
+          value: postgres
+        - name: PGUSER
+          value: atlas
+        - name: PGDATABASE
+          value: atlas
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: postgres
+              key: password
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+        volumeMounts:
+        - name: backups
+          mountPath: /backups
+      volumes:
+      - name: backups
+        persistentVolumeClaim:
+          claimName: postgres-backups

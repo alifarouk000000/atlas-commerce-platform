@@ -1,0 +1,11 @@
+# Install:
+# helm upgrade --install metrics-server metrics-server --version 3.14.0
+#   --repo https://kubernetes-sigs.github.io/metrics-server/
+#   -n kube-system -f deploy/platform/metrics-server.yaml --wait
+args:
+  # kind gives its kubelets self-signed certificates. Remove this line on a
+  # cluster whose kubelet certificates are signed by the cluster.
+  - --kubelet-insecure-tls
+resources:
+  requests: {cpu: 20m, memory: 48Mi}
+  limits: {memory: 128Mi}

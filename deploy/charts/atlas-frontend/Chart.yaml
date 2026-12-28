@@ -1,0 +1,5 @@
+apiVersion: v2
+name: atlas-frontend
+description: Atlas Commerce web interface
+type: application
+version: 0.1.0

@@ -1,0 +1,19 @@
+# No automatic sync: scripts/approve_production.py deploys it after a person approves
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: atlas-production-frontend
+  namespace: argocd
+spec:
+  project: atlas
+  source:
+    repoURL: https://github.com/alifarouk000000/atlas-commerce-platform.git
+    targetRevision: main
+    path: deploy/charts/atlas-frontend
+    helm:
+      releaseName: atlas-frontend
+      valueFiles:
+        - values-production.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: atlas-production

@@ -1,0 +1,140 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cache-and-broker
+  namespace: atlas-data
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [redis, rabbitmq]}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [atlas-dev, atlas-staging]
+      ports:
+        - port: 6379
+        - port: 5672
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: atlas-data
+spec:
+  selector: {app: redis}
+  ports:
+    - port: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: atlas-data
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: redis}
+  template:
+    metadata:
+      labels: {app: redis}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          command: [redis-server]
+          # A cache only: nothing is written to disk
+          args: [--save, "", --appendonly, "no", --maxmemory, 48mb, --maxmemory-policy, allkeys-lru, --requirepass, $(PASSWORD)]
+          env:
+            - name: PASSWORD
+              valueFrom: {secretKeyRef: {name: redis, key: password}}
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            tcpSocket: {port: 6379}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rabbitmq-data
+  namespace: atlas-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  namespace: atlas-data
+spec:
+  selector: {app: rabbitmq}
+  ports:
+    - port: 5672
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  namespace: atlas-data
+spec:
+  serviceName: rabbitmq
+  selector:
+    matchLabels: {app: rabbitmq}
+  template:
+    metadata:
+      labels: {app: rabbitmq}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4-alpine
+          env:
+            - {name: RABBITMQ_DEFAULT_USER, value: atlas}
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom: {secretKeyRef: {name: rabbitmq, key: password}}
+            # One scheduler that does not busy-wait keeps idle CPU low on a laptop
+            - {name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS, value: "+S 1:1 +sbwt none"}
+            - {name: RABBITMQ_MNESIA_BASE, value: /var/lib/rabbitmq/mnesia}
+          ports:
+            - containerPort: 5672
+          startupProbe:
+            tcpSocket: {port: 5672}
+            periodSeconds: 5
+            failureThreshold: 48
+          readinessProbe:
+            tcpSocket: {port: 5672}
+          securityContext:
+            # RabbitMQ writes files next to its settings, so its root stays writable
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/rabbitmq}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: rabbitmq-data}

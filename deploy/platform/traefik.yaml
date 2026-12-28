@@ -1,0 +1,27 @@
+# Install:
+# helm upgrade --install traefik traefik --version 43.4.0
+#   --repo https://traefik.github.io/charts
+#   -n ingress --create-namespace --skip-crds -f deploy/platform/traefik.yaml --wait
+providers:
+  kubernetesCRD:
+    enabled: false
+  kubernetesIngress:
+    publishedService:
+      enabled: false
+    # ArgoCD waits for an address before it calls an Ingress healthy
+    ingressEndpoint:
+      hostname: localhost
+service:
+  spec:
+    type: NodePort
+ports:
+  web:
+    nodePort: 30080
+  websecure:
+    expose:
+      default: false
+global:
+  checkNewVersion: false
+resources:
+  requests: {cpu: 20m, memory: 48Mi}
+  limits: {memory: 128Mi}
