@@ -1,4 +1,5 @@
-# Restores the newest backup over the live database. Run only on purpose.
+# Restores the newest dev backup over the live dev database. Run only on purpose.
+# For another environment, change PGDATABASE, for example to atlas_staging.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -29,7 +30,7 @@ spec:
         args:
         - |
           set -eu
-          file=$(ls -1 /backups/atlas-*.dump | tail -1)
+          file=$(ls -1 /backups/"$PGDATABASE"-*.dump | tail -1)
           pg_restore --clean --if-exists --exit-on-error --single-transaction -d "$PGDATABASE" "$file"
           echo "RESTORED $file"
         env:

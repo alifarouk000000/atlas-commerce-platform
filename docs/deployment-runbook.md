@@ -4,7 +4,16 @@ Run every command from the repository root in PowerShell.
 
 ## Set up from nothing
 
-Needs Docker Desktop, kind, kubectl, Helm, Terraform and Python 3.12.
+Needs Docker Desktop, kind, kubectl, Helm, Terraform and Python 3.12. On Ubuntu
+or WSL, `ansible/prepare.yml` installs them.
+
+Docker needs about 4.5 GB of memory. On Windows, set it in `.wslconfig` in your
+user folder, then run `wsl --shutdown` and start Docker Desktop again:
+
+```
+[wsl2]
+memory=4608MB
+```
 
 1. Create the cluster and registry.
 
@@ -35,16 +44,26 @@ Needs Docker Desktop, kind, kubectl, Helm, Terraform and Python 3.12.
    kubectl apply -f deploy\monitoring\argocd-metrics.yaml -f deploy\argocd
    ```
 
-4. Create the database and test its recovery.
+4. Install the ingress, the metrics server and the image policy.
 
    ```powershell
+   helm upgrade --install traefik traefik --version 43.4.0 --repo https://traefik.github.io/charts -n ingress --create-namespace --skip-crds -f deploy\platform\traefik.yaml --wait
+   helm upgrade --install metrics-server metrics-server --version 3.14.0 --repo https://kubernetes-sigs.github.io/metrics-server/ -n kube-system -f deploy\platform\metrics-server.yaml --wait
+   kubectl apply -f deploy\platform\approved-images.yaml
+   ```
+
+5. Deploy production (see below), then give every environment its own database and
+   test recovery.
+
+   ```powershell
+   .\.venv\Scripts\python scripts\setup_data_services.py
    .\.venv\Scripts\python scripts\test_backup_restore.py
    ```
 
 ## Release to dev
 
 1. Commit your change on a `feature/*` branch.
-2. Build, push and record the release. Versions follow semantic versioning and
+2. Build, scan, push and record the release. For the frontend add `--app frontend`. Versions follow semantic versioning and
    are never reused.
 
    ```powershell
@@ -66,7 +85,22 @@ kubectl annotate application atlas-dev -n argocd argocd.argoproj.io/refresh=norm
 
 1. On a new branch, set the same tag in
    `deploy\charts\atlas-backend\values-staging.yaml`, then merge it into `develop`.
+   The frontend has its own file in `atlas-frontend`.
 2. Open a pull request from `develop` into `main`. Merging it is the approval.
+
+## Deploy to production
+
+1. Set the tag **and digest** in `values-production.yaml` of the chart. Copy both
+   from `evidence\releases.jsonl`. Merge into `develop`, then into `main`.
+2. Check staging, then run this command on its own:
+
+   ```powershell
+   .\.venv\Scripts\python scripts\approve_production.py
+   ```
+
+3. Read the versions it shows and type `approve`. Anything else changes nothing.
+
+Approvals are recorded in `evidence\production-approvals.jsonl`.
 
 ## Check a deployment
 
@@ -82,7 +116,16 @@ For the full check, which also records evidence:
 .\.venv\Scripts\python scripts\verify_deployment.py atlas-dev 0.4.0
 ```
 
-If either fails, follow "Roll back an application release" in
+To test the ingress, orders and image policy, and scaling in production:
+
+```powershell
+.\.venv\Scripts\python scripts\test_platform.py atlas-staging
+.\.venv\Scripts\python scripts\test_platform.py atlas-production --autoscaling
+```
+
+`scripts\test_failures.py` stops services in dev on purpose and starts them again.
+
+If any check fails, follow "Roll back an application release" in
 [disaster-recovery.md](disaster-recovery.md).
 
 ## Open Grafana
