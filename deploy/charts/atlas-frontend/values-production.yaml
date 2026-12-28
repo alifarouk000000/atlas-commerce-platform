@@ -1,0 +1,8 @@
+# Production images are pinned to a recorded release. Copy both values from
+# evidence/releases.jsonl
+replicaCount: 2
+image:
+  tag: 0.1.2
+  digest: sha256:c61ed0f85ee51d5e696f845117e15f78da8122519ec3c821209009587c80dcc5
+ingress:
+  host: atlas.localhost

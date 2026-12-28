@@ -3,6 +3,13 @@ replicaCount: 1
 image:
   repository: localhost:5001/atlas-backend
   tag: ""
+  digest: ""
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
 
 resources:
   requests:

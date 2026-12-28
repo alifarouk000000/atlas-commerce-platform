@@ -112,6 +112,26 @@ jobs:
         with:
           name: trivy-fs-report
           path: trivy-fs.json
+      - name: Check the Helm charts
+        run: |
+          for chart in atlas-backend atlas-frontend; do
+            for env in dev staging production; do
+              values="deploy/charts/$chart/values-$env.yaml"
+              helm lint --strict "deploy/charts/$chart" -f "$values"
+              helm template "$chart" "deploy/charts/$chart" -f "$values" > /dev/null
+            done
+          done
+      - name: Prepare a clean Ubuntu machine with Ansible, twice
+        run: |
+          docker run --rm -v "$PWD:/source:ro" ubuntu:24.04 bash -euc '
+            apt-get update -qq
+            apt-get install -y -qq ansible-core ca-certificates sudo > /dev/null
+            cp -r /source /atlas
+            cd /atlas
+            ansible-playbook ansible/prepare.yml
+            ansible-playbook ansible/prepare.yml | tee /tmp/second-run
+            grep -q "changed=0 .*failed=0" /tmp/second-run
+          '
 
   image-build-and-scan:
     runs-on: ubuntu-latest

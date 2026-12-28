@@ -3,6 +3,10 @@ replicaCount: 1
 image:
   repository: localhost:5001/atlas-frontend
   tag: ""
+  digest: ""
+
+ingress:
+  host: ""
 
 resources:
   requests:

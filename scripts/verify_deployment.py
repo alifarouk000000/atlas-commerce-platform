@@ -76,7 +76,7 @@ def check_version(args):
             "get", "deployment", args.app, "-n", args.namespace,
             "-o", "jsonpath={.spec.template.spec.containers[0].image}",
         )
-        actual = image.rsplit(":", 1)[-1]
+        actual = image.split("@")[0].rsplit(":", 1)[-1]
     else:
         actual = json.loads(fetch(args, "/version"))["version"]
     if actual != args.version:

@@ -1,0 +1,7 @@
+# Production images are pinned to a recorded release. Copy both values from
+# evidence/releases.jsonl
+image:
+  tag: 0.4.0
+  digest: sha256:0511daa630118d981ea6f9ecb91c29dda833efb6afe1cf51e831fbd5d4bfb3e9
+autoscaling:
+  enabled: true
