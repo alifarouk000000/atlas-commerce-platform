@@ -49,6 +49,9 @@ kubectl wait -n atlas-data --for=condition=complete job/postgres-restore --timeo
 kubectl logs -n atlas-data job/postgres-restore
 ```
 
+This restores dev. For staging or production, first change `PGDATABASE` in
+`restore-job.yaml` to `atlas_staging` or `atlas_production`.
+
 The restore runs in one transaction. If it fails, the existing data is unchanged.
 
 ## Roll back an application release
@@ -86,6 +89,6 @@ This deletes every volume, including the database and its backups.
 2. Run `terraform destroy` and then `terraform apply` in `infra\terraform`.
 3. Start the registry with the Docker Compose command above. Its images are kept
    on a separate Docker volume.
-4. Install ArgoCD and the monitoring stack, then apply `deploy\argocd`.
-5. Run `scripts\test_backup_restore.py` to create the database, then restore.
+4. Follow steps 2 to 5 of the [deployment runbook](deployment-runbook.md).
+5. Copy the saved backup into the cluster and restore it.
 6. Run `scripts\verify_deployment.py` for each environment.
